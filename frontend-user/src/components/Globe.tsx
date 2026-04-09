@@ -129,6 +129,7 @@ interface GlobeProps {
   rotation: { x: number; y: number };
   scale: number;
   markers?: Marker[];
+  selectedMarker?: Marker | null;
 }
 
 function latLngToVector3(lat: number, lng: number, radius: number): THREE.Vector3 {
@@ -145,9 +146,10 @@ function latLngToVector3(lat: number, lng: number, radius: number): THREE.Vector
 interface MarkersProps {
   markers: Marker[];
   earthRotation: { x: number; y: number };
+  selectedMarker?: Marker | null;
 }
 
-function Markers({ markers, earthRotation }: MarkersProps) {
+function Markers({ markers, earthRotation, selectedMarker }: MarkersProps) {
   const groupRef = useRef<THREE.Group>(null);
   
   useFrame(() => {
@@ -157,16 +159,35 @@ function Markers({ markers, earthRotation }: MarkersProps) {
     }
   });
   
+  const isSelected = (marker: Marker) => {
+    if (!selectedMarker) return false;
+    return marker.lat === selectedMarker.lat && 
+           marker.lng === selectedMarker.lng && 
+           marker.label === selectedMarker.label;
+  };
+  
   return (
     <group ref={groupRef}>
       {markers.map((marker, index) => {
         const position = latLngToVector3(marker.lat, marker.lng, 2);
         const color = marker.color || '#ff6b6b';
+        const selected = isSelected(marker);
+        const size = selected ? 0.08 : 0.05;
         
         return (
           <group key={index} position={position}>
+            {selected && (
+              <mesh>
+                <sphereGeometry args={[size * 2, 16, 16]} />
+                <meshBasicMaterial 
+                  color={color} 
+                  transparent 
+                  opacity={0.3} 
+                />
+              </mesh>
+            )}
             <mesh>
-              <sphereGeometry args={[0.05, 16, 16]} />
+              <sphereGeometry args={[size, 16, 16]} />
               <meshBasicMaterial color={color} />
             </mesh>
             <Html
@@ -178,13 +199,15 @@ function Markers({ markers, earthRotation }: MarkersProps) {
             >
               <div
                 style={{
-                  backgroundColor: 'rgba(0, 0, 0, 0.7)',
-                  color: 'white',
-                  padding: '4px 8px',
+                  backgroundColor: selected ? color : 'rgba(0, 0, 0, 0.7)',
+                  color: selected ? 'white' : 'white',
+                  padding: selected ? '6px 10px' : '4px 8px',
                   borderRadius: '4px',
-                  fontSize: '12px',
+                  fontSize: selected ? '14px' : '12px',
                   whiteSpace: 'nowrap',
                   fontWeight: 'bold',
+                  boxShadow: selected ? `0 0 10px ${color}` : 'none',
+                  border: selected ? '2px solid white' : 'none',
                 }}
               >
                 {marker.label}
@@ -197,7 +220,7 @@ function Markers({ markers, earthRotation }: MarkersProps) {
   );
 }
 
-export default function Globe({ rotation, scale, markers = [] }: GlobeProps) {
+export default function Globe({ rotation, scale, markers = [], selectedMarker = null }: GlobeProps) {
   return (
     <div className="w-full h-full">
       <Canvas camera={{ position: [0, 0, 6], fov: 45 }}>
@@ -209,7 +232,7 @@ export default function Globe({ rotation, scale, markers = [] }: GlobeProps) {
         
         <Earth rotation={rotation} scale={scale} />
         <Atmosphere />
-        {markers.length > 0 && <Markers markers={markers} earthRotation={rotation} />}
+        {markers.length > 0 && <Markers markers={markers} earthRotation={rotation} selectedMarker={selectedMarker} />}
         
         <OrbitControls 
           enableZoom={false} 

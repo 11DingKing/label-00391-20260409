@@ -29,6 +29,7 @@ export default function Home() {
   const [scale, setScale] = useState(1);
   const [isHandDetected, setIsHandDetected] = useState(false);
   const [isAnimating, setIsAnimating] = useState(false);
+  const [selectedMarker, setSelectedMarker] = useState<Marker | null>(null);
   
   const lastPosition = useRef<{ x: number; y: number } | null>(null);
   const lastPinchDistance = useRef<number | null>(null);
@@ -71,10 +72,12 @@ export default function Home() {
       cancelAnimationFrame(animationRef.current);
     }
     
+    setSelectedMarker(marker);
+    
     const startRotation = { ...rotation };
     const targetRotation = {
       x: -marker.lat * (Math.PI / 180),
-      y: -marker.lng * (Math.PI / 180),
+      y: (-90 - marker.lng) * (Math.PI / 180),
     };
     
     const duration = 800;
@@ -173,7 +176,7 @@ export default function Home() {
               </div>
             </div>
             <div className="aspect-square sm:aspect-[4/3] bg-black/20">
-              <Globe rotation={rotation} scale={scale} markers={defaultMarkers} />
+              <Globe rotation={rotation} scale={scale} markers={defaultMarkers} selectedMarker={selectedMarker} />
             </div>
           </div>
           
@@ -187,29 +190,43 @@ export default function Home() {
             </div>
             <div className="p-3 sm:p-4">
               <div className="space-y-2 sm:space-y-3">
-                {defaultMarkers.map((marker, index) => (
-                  <button
-                    key={index}
-                    onClick={() => animateToCity(marker)}
-                    disabled={isAnimating}
-                    className="w-full flex items-center gap-3 p-3 sm:p-4 rounded-lg bg-slate-700/30 hover:bg-slate-700/50 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    <div 
-                      className="w-4 h-4 rounded-full flex-shrink-0"
-                      style={{ backgroundColor: marker.color }}
-                    />
-                    <div className="text-left">
-                      <p className="text-white font-medium text-sm sm:text-base">{marker.label}</p>
-                      <p className="text-slate-400 text-[10px] sm:text-xs">
-                        {marker.lat > 0 ? `${marker.lat.toFixed(1)}°N` : `${Math.abs(marker.lat).toFixed(1)}°S`}, 
-                        {marker.lng > 0 ? ` ${marker.lng.toFixed(1)}°E` : ` ${Math.abs(marker.lng).toFixed(1)}°W`}
-                      </p>
-                    </div>
-                    <div className="ml-auto text-slate-400">
-                      <span className="text-lg">→</span>
-                    </div>
-                  </button>
-                ))}
+                {defaultMarkers.map((marker, index) => {
+                  const isSelected = selectedMarker && 
+                    selectedMarker.lat === marker.lat && 
+                    selectedMarker.lng === marker.lng && 
+                    selectedMarker.label === marker.label;
+                  
+                  return (
+                    <button
+                      key={index}
+                      onClick={() => animateToCity(marker)}
+                      disabled={isAnimating}
+                      className={`w-full flex items-center gap-3 p-3 sm:p-4 rounded-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed ${
+                        isSelected 
+                          ? 'bg-slate-700/70 ring-2 ring-cyan-400' 
+                          : 'bg-slate-700/30 hover:bg-slate-700/50'
+                      }`}
+                    >
+                      <div 
+                        className={`w-4 h-4 rounded-full flex-shrink-0 ${isSelected ? 'ring-2 ring-white' : ''}`}
+                        style={{ backgroundColor: marker.color }}
+                      />
+                      <div className="text-left">
+                        <p className={`font-medium text-sm sm:text-base ${isSelected ? 'text-cyan-400' : 'text-white'}`}>
+                          {marker.label}
+                          {isSelected && <span className="ml-2 text-xs">✓</span>}
+                        </p>
+                        <p className="text-slate-400 text-[10px] sm:text-xs">
+                          {marker.lat > 0 ? `${marker.lat.toFixed(1)}°N` : `${Math.abs(marker.lat).toFixed(1)}°S`}, 
+                          {marker.lng > 0 ? ` ${marker.lng.toFixed(1)}°E` : ` ${Math.abs(marker.lng).toFixed(1)}°W`}
+                        </p>
+                      </div>
+                      <div className={`ml-auto ${isSelected ? 'text-cyan-400' : 'text-slate-400'}`}>
+                        <span className="text-lg">{isSelected ? '●' : '→'}</span>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
               <div className="mt-4 p-3 bg-slate-700/20 rounded-lg">
                 <p className="text-slate-400 text-[10px] sm:text-xs text-center">
