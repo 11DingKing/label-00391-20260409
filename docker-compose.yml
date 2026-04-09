@@ -1,0 +1,13 @@
+services:
+  frontend-user:
+    build:
+      context: ./frontend-user
+      dockerfile: Dockerfile
+      platforms:
+        - linux/amd64
+        - linux/arm64
+    ports:
+      - "8081:3000"
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
