@@ -2,7 +2,7 @@
 
 import { useRef, useMemo } from 'react';
 import { Canvas, useFrame, useLoader } from '@react-three/fiber';
-import { OrbitControls, Stars } from '@react-three/drei';
+import { OrbitControls, Stars, Html } from '@react-three/drei';
 import * as THREE from 'three';
 
 interface EarthProps {
@@ -118,12 +118,86 @@ function Atmosphere() {
   );
 }
 
+interface Marker {
+  lat: number;
+  lng: number;
+  label: string;
+  color?: string;
+}
+
 interface GlobeProps {
   rotation: { x: number; y: number };
   scale: number;
+  markers?: Marker[];
 }
 
-export default function Globe({ rotation, scale }: GlobeProps) {
+function latLngToVector3(lat: number, lng: number, radius: number): THREE.Vector3 {
+  const phi = (90 - lat) * (Math.PI / 180);
+  const theta = (lng + 180) * (Math.PI / 180);
+  
+  const x = -radius * Math.sin(phi) * Math.cos(theta);
+  const y = radius * Math.cos(phi);
+  const z = radius * Math.sin(phi) * Math.sin(theta);
+  
+  return new THREE.Vector3(x, y, z);
+}
+
+interface MarkersProps {
+  markers: Marker[];
+  earthRotation: { x: number; y: number };
+}
+
+function Markers({ markers, earthRotation }: MarkersProps) {
+  const groupRef = useRef<THREE.Group>(null);
+  
+  useFrame(() => {
+    if (groupRef.current) {
+      groupRef.current.rotation.x += (earthRotation.x - groupRef.current.rotation.x) * 0.1;
+      groupRef.current.rotation.y += (earthRotation.y - groupRef.current.rotation.y) * 0.1;
+    }
+  });
+  
+  return (
+    <group ref={groupRef}>
+      {markers.map((marker, index) => {
+        const position = latLngToVector3(marker.lat, marker.lng, 2);
+        const color = marker.color || '#ff6b6b';
+        
+        return (
+          <group key={index} position={position}>
+            <mesh>
+              <sphereGeometry args={[0.05, 16, 16]} />
+              <meshBasicMaterial color={color} />
+            </mesh>
+            <Html
+              distanceFactor={10}
+              style={{
+                pointerEvents: 'none',
+                transform: 'translate(-50%, -50%)',
+              }}
+            >
+              <div
+                style={{
+                  backgroundColor: 'rgba(0, 0, 0, 0.7)',
+                  color: 'white',
+                  padding: '4px 8px',
+                  borderRadius: '4px',
+                  fontSize: '12px',
+                  whiteSpace: 'nowrap',
+                  fontWeight: 'bold',
+                }}
+              >
+                {marker.label}
+              </div>
+            </Html>
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
+export default function Globe({ rotation, scale, markers = [] }: GlobeProps) {
   return (
     <div className="w-full h-full">
       <Canvas camera={{ position: [0, 0, 6], fov: 45 }}>
@@ -135,6 +209,7 @@ export default function Globe({ rotation, scale }: GlobeProps) {
         
         <Earth rotation={rotation} scale={scale} />
         <Atmosphere />
+        {markers.length > 0 && <Markers markers={markers} earthRotation={rotation} />}
         
         <OrbitControls 
           enableZoom={false} 

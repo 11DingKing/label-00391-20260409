@@ -1,18 +1,38 @@
 'use client';
 
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 
 const HandTracking = dynamic(() => import('@/components/HandTracking'), { ssr: false });
 const Globe = dynamic(() => import('@/components/Globe'), { ssr: false });
 
+interface Marker {
+  lat: number;
+  lng: number;
+  label: string;
+  color?: string;
+}
+
+const defaultMarkers: Marker[] = [
+  { lat: 39.9, lng: 116.4, label: '北京', color: '#ff6b6b' },
+  { lat: 40.7, lng: -74.0, label: '纽约', color: '#4ecdc4' },
+  { lat: 51.5, lng: -0.1, label: '伦敦', color: '#45b7d1' },
+  { lat: -33.9, lng: 151.2, label: '悉尼', color: '#96ceb4' },
+];
+
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
 export default function Home() {
   const [rotation, setRotation] = useState({ x: 0, y: 0 });
   const [scale, setScale] = useState(1);
   const [isHandDetected, setIsHandDetected] = useState(false);
+  const [isAnimating, setIsAnimating] = useState(false);
   
   const lastPosition = useRef<{ x: number; y: number } | null>(null);
   const lastPinchDistance = useRef<number | null>(null);
+  const animationRef = useRef<number | null>(null);
 
   const handleHandData = useCallback((data: {
     position: { x: number; y: number } | null;
@@ -44,6 +64,53 @@ export default function Home() {
       lastPosition.current = null;
       lastPinchDistance.current = null;
     }
+  }, []);
+
+  const animateToCity = useCallback((marker: Marker) => {
+    if (animationRef.current) {
+      cancelAnimationFrame(animationRef.current);
+    }
+    
+    const startRotation = { ...rotation };
+    const targetRotation = {
+      x: -marker.lat * (Math.PI / 180),
+      y: -marker.lng * (Math.PI / 180),
+    };
+    
+    const duration = 800;
+    const startTime = performance.now();
+    
+    setIsAnimating(true);
+    
+    const animate = (currentTime: number) => {
+      const elapsed = currentTime - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+      const easedProgress = easeInOutCubic(progress);
+      
+      const newRotation = {
+        x: startRotation.x + (targetRotation.x - startRotation.x) * easedProgress,
+        y: startRotation.y + (targetRotation.y - startRotation.y) * easedProgress,
+      };
+      
+      setRotation(newRotation);
+      
+      if (progress < 1) {
+        animationRef.current = requestAnimationFrame(animate);
+      } else {
+        setIsAnimating(false);
+        animationRef.current = null;
+      }
+    };
+    
+    animationRef.current = requestAnimationFrame(animate);
+  }, [rotation]);
+
+  useEffect(() => {
+    return () => {
+      if (animationRef.current) {
+        cancelAnimationFrame(animationRef.current);
+      }
+    };
   }, []);
 
   return (
@@ -106,7 +173,49 @@ export default function Home() {
               </div>
             </div>
             <div className="aspect-square sm:aspect-[4/3] bg-black/20">
-              <Globe rotation={rotation} scale={scale} />
+              <Globe rotation={rotation} scale={scale} markers={defaultMarkers} />
+            </div>
+          </div>
+          
+          {/* 城市列表面板 */}
+          <div className="xl:col-span-2 bg-slate-800/40 rounded-xl sm:rounded-2xl border border-slate-700/50 overflow-hidden">
+            <div className="px-4 sm:px-5 py-3 sm:py-4 border-b border-slate-700/50 flex items-center gap-2 sm:gap-3">
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-purple-500/20 flex items-center justify-center">
+                <span className="text-base sm:text-lg">📍</span>
+              </div>
+              <span className="text-white font-medium text-sm sm:text-base">城市地标</span>
+            </div>
+            <div className="p-3 sm:p-4">
+              <div className="space-y-2 sm:space-y-3">
+                {defaultMarkers.map((marker, index) => (
+                  <button
+                    key={index}
+                    onClick={() => animateToCity(marker)}
+                    disabled={isAnimating}
+                    className="w-full flex items-center gap-3 p-3 sm:p-4 rounded-lg bg-slate-700/30 hover:bg-slate-700/50 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <div 
+                      className="w-4 h-4 rounded-full flex-shrink-0"
+                      style={{ backgroundColor: marker.color }}
+                    />
+                    <div className="text-left">
+                      <p className="text-white font-medium text-sm sm:text-base">{marker.label}</p>
+                      <p className="text-slate-400 text-[10px] sm:text-xs">
+                        {marker.lat > 0 ? `${marker.lat.toFixed(1)}°N` : `${Math.abs(marker.lat).toFixed(1)}°S`}, 
+                        {marker.lng > 0 ? ` ${marker.lng.toFixed(1)}°E` : ` ${Math.abs(marker.lng).toFixed(1)}°W`}
+                      </p>
+                    </div>
+                    <div className="ml-auto text-slate-400">
+                      <span className="text-lg">→</span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+              <div className="mt-4 p-3 bg-slate-700/20 rounded-lg">
+                <p className="text-slate-400 text-[10px] sm:text-xs text-center">
+                  点击城市可将地球旋转到该城市朝向正面
+                </p>
+              </div>
             </div>
           </div>
         </div>
